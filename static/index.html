@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>智能文档问答系统</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, 'Segoe UI', sans-serif; height: 100vh; display: flex; background: #f0f2f5; }
+
+        /* 侧边栏 */
+        .sidebar {
+            width: 320px; background: #fff; border-right: 1px solid #e4e6eb;
+            display: flex; flex-direction: column; flex-shrink: 0;
+        }
+        .sidebar-header {
+            padding: 20px; border-bottom: 1px solid #e4e6eb;
+            font-size: 16px; font-weight: 600; color: #1a1a2e;
+        }
+        .sidebar-content { flex: 1; overflow-y: auto; padding: 16px; }
+
+        /* 上传区域 */
+        .upload-area {
+            border: 2px dashed #d0d5dd; border-radius: 8px; padding: 20px;
+            text-align: center; cursor: pointer; transition: 0.2s; margin-bottom: 16px;
+        }
+        .upload-area:hover { border-color: #4f46e5; background: #f5f3ff; }
+        .upload-area.dragover { border-color: #4f46e5; background: #eef2ff; }
+        .upload-area p { color: #667085; font-size: 13px; margin-top: 8px; }
+
+        /* 文档列表 */
+        .section-title {
+            font-size: 13px; font-weight: 600; color: #667085;
+            text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 12px;
+        }
+        .doc-item {
+            padding: 10px 12px; border-radius: 6px; cursor: pointer;
+            transition: 0.15s; margin-bottom: 4px; font-size: 14px;
+            border: 1px solid transparent;
+        }
+        .doc-item:hover { background: #f5f5f5; }
+        .doc-item.active {
+            background: #eef2ff; border-color: #4f46e5; color: #4f46e5; font-weight: 500;
+        }
+        .doc-item .meta { font-size: 12px; color: #98a2b3; margin-top: 4px; }
+
+        /* 主聊天区 */
+        .main {
+            flex: 1; display: flex; flex-direction: column; max-width: calc(100% - 320px);
+        }
+        .chat-header {
+            padding: 16px 24px; border-bottom: 1px solid #e4e6eb;
+            background: #fff; font-size: 15px; color: #1a1a2e;
+        }
+        .chat-header span { color: #667085; font-size: 13px; }
+
+        .messages {
+            flex: 1; overflow-y: auto; padding: 24px; display: flex;
+            flex-direction: column; gap: 16px;
+        }
+        .msg {
+            max-width: 75%; padding: 12px 16px; border-radius: 12px;
+            line-height: 1.6; font-size: 14px; white-space: pre-wrap;
+        }
+        .msg.user {
+            background: #4f46e5; color: #fff; align-self: flex-end;
+            border-bottom-right-radius: 4px;
+        }
+        .msg.ai {
+            background: #fff; color: #1a1a2e; align-self: flex-start;
+            border-bottom-left-radius: 4px; border: 1px solid #e4e6eb;
+        }
+        .msg.ai.loading { color: #98a2b3; }
+        .msg .label { font-size: 12px; font-weight: 600; margin-bottom: 6px; opacity: 0.7; }
+
+        /* 输入区 */
+        .input-area {
+            padding: 16px 24px; background: #fff; border-top: 1px solid #e4e6eb;
+        }
+        .input-row { display: flex; gap: 12px; }
+        .input-row input {
+            flex: 1; padding: 10px 16px; border: 1px solid #d0d5dd;
+            border-radius: 8px; font-size: 14px; outline: none; transition: 0.2s;
+        }
+        .input-row input:focus { border-color: #4f46e5; box-shadow: 0 0 0 3px rgba(79,70,229,0.1); }
+        .input-row button {
+            padding: 10px 20px; background: #4f46e5; color: #fff;
+            border: none; border-radius: 8px; font-size: 14px; cursor: pointer;
+            transition: 0.15s; white-space: nowrap;
+        }
+        .input-row button:hover { background: #4338ca; }
+        .input-row button:disabled { background: #a5b4fc; cursor: not-allowed; }
+
+        /* 空状态 */
+        .empty-state {
+            text-align: center; color: #98a2b3; padding: 60px 20px;
+        }
+        .empty-state .icon { font-size: 48px; margin-bottom: 16px; }
+        .empty-state p { font-size: 14px; line-height: 1.6; }
+
+        /* 滚动条 */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #d0d5dd; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #98a2b3; }
+    </style>
+</head>
+<body>
+    <!-- 侧边栏 -->
+    <div class="sidebar">
+        <div class="sidebar-header">📁 文档管理</div>
+        <div class="sidebar-content">
+            <!-- 上传区域 -->
+            <div class="upload-area" id="uploadArea" onclick="document.getElementById('fileInput').click()">
+                <div style="font-size:24px;margin-bottom:4px;">📄</div>
+                <p>点击上传 CSV / Excel 文件</p>
+                <input type="file" id="fileInput" accept=".csv,.xls,.xlsx" style="display:none">
+            </div>
+
+            <div class="section-title">已上传文档</div>
+            <div id="docList">
+                <div class="empty-state" style="padding:30px 10px;">
+                    <p>暂无文档，上传后显示在此处</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 主聊天区 -->
+    <div class="main">
+        <div class="chat-header">
+            💬 智能文档问答
+            <span id="currentDoc">— 未选择文档</span>
+        </div>
+
+        <div class="messages" id="messages">
+            <div class="empty-state" id="emptyState">
+                <div class="icon">💡</div>
+                <p>
+                    上传文档后，选择文档，<br>
+                    在下方输入问题，AI 会基于文档内容回答。
+                </p>
+            </div>
+        </div>
+
+        <div class="input-area">
+            <div class="input-row">
+                <input type="text" id="questionInput" placeholder="输入你的问题..." disabled>
+                <button id="sendBtn" disabled>发送</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ===== 状态 =====
+        let selectedDocId = null;
+        let docs = [];
+
+        // ===== DOM 引用 =====
+        const fileInput = document.getElementById('fileInput');
+        const docListEl = document.getElementById('docList');
+        const messagesEl = document.getElementById('messages');
+        const emptyState = document.getElementById('emptyState');
+        const questionInput = document.getElementById('questionInput');
+        const sendBtn = document.getElementById('sendBtn');
+        const currentDocEl = document.getElementById('currentDoc');
+
+        // ===== 加载文档列表 =====
+        async function loadDocs() {
+            try {
+                const res = await fetch('/api/documents?page=1&page_size=50');
+                const data = await res.json();
+                docs = data.items || [];
+                renderDocList();
+            } catch (e) {
+                console.error('加载文档失败:', e);
+            }
+        }
+
+        // ===== 渲染文档列表 =====
+        function renderDocList() {
+            if (docs.length === 0) {
+                docListEl.innerHTML = `<div class="empty-state" style="padding:30px 10px;"><p>暂无文档，上传后显示在此处</p></div>`;
+                return;
+            }
+            docListEl.innerHTML = docs.map(doc => `
+                <div class="doc-item ${selectedDocId === doc.id ? 'active' : ''}" onclick="selectDoc(${doc.id})">
+                    <div>${doc.title}</div>
+                    <div class="meta">${doc.category || '未分类'} · ${new Date(doc.created_at).toLocaleDateString()}</div>
+                </div>
+            `).join('');
+        }
+
+        // ===== 选择文档 =====
+        function selectDoc(id) {
+            selectedDocId = id;
+            currentDocEl.textContent = `— ${docs.find(d => d.id === id)?.title || '已选择'}`;
+            questionInput.disabled = false;
+            sendBtn.disabled = false;
+            questionInput.focus();
+            renderDocList();
+            // 添加系统消息
+            addMessage('ai', `已选择文档「${docs.find(d => d.id === id)?.title}」，你可以开始提问了。`);
+        }
+
+        // ===== 添加消息 =====
+        function addMessage(role, content) {
+            emptyState?.remove();
+            const div = document.createElement('div');
+            div.className = `msg ${role}`;
+            div.innerHTML = `<div class="label">${role === 'user' ? '你' : 'AI'}</div>${content}`;
+            messagesEl.appendChild(div);
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+            return div;
+        }
+
+        // ===== 上传文件 =====
+        async function uploadFile(file) {
+            const formData = new FormData();
+            formData.append('file', file);
+
+            try {
+                const res = await fetch('/api/upload', { method: 'POST', body: formData });
+                if (!res.ok) throw new Error('上传失败');
+                const doc = await res.json();
+                addMessage('ai', `✅ 文件「${doc.title}」上传并清洗完成，共 ${docs.length + 1} 份文档。点击左侧文档开始提问。`);
+                await loadDocs();
+            } catch (e) {
+                addMessage('ai', `❌ 上传失败：${e.message}`);
+            }
+        }
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files[0]) {
+                uploadFile(e.target.files[0]);
+                e.target.value = '';
+            }
+        });
+
+        // ===== 拖拽上传 =====
+        const uploadArea = document.getElementById('uploadArea');
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('dragover');
+        });
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.classList.remove('dragover');
+        });
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            if (e.dataTransfer.files[0]) uploadFile(e.dataTransfer.files[0]);
+        });
+
+        // ===== 发送问题 =====
+        async function sendQuestion() {
+            const question = questionInput.value.trim();
+            if (!question || !selectedDocId) return;
+
+            addMessage('user', question);
+            questionInput.value = '';
+            sendBtn.disabled = true;
+            const loadingMsg = addMessage('ai', '思考中...');
+            loadingMsg.classList.add('loading');
+
+            try {
+                const res = await fetch('/api/ask', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ document_id: selectedDocId, question }),
+                });
+                const data = await res.json();
+                loadingMsg.remove();
+                if (res.ok) {
+                    addMessage('ai', data.answer);
+                } else {
+                    addMessage('ai', `❌ ${data.detail || '请求失败'}`);
+                }
+            } catch (e) {
+                loadingMsg.remove();
+                addMessage('ai', `❌ 网络错误：${e.message}`);
+            }
+            sendBtn.disabled = false;
+        }
+
+        sendBtn.addEventListener('click', sendQuestion);
+        questionInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') sendQuestion();
+        });
+
+        // ===== 初始化 =====
+        loadDocs();
+    </script>
+</body>
+</html>

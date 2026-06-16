@@ -1,0 +1,6 @@
+-- SQLite 模式：无需手动建库，启动项目时自动创建 doc_qa.db
+-- 切换回 MySQL 时，取消注释下面的 SQL 并执行：
+-- CREATE DATABASE IF NOT EXISTS doc_qa
+--     DEFAULT CHARACTER SET utf8mb4
+--     DEFAULT COLLATE utf8mb4_unicode_ci;
+-- USE doc_qa;
